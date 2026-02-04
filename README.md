@@ -165,4 +165,4 @@ This tool is for **authorized security testing only**. Unauthorized use is illeg
 
 ## License
 
-MIT
+Apache License 2.0
