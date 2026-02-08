@@ -10,6 +10,27 @@ using System.Runtime.InteropServices;
 
 namespace SharpFreshGate.Core
 {
+    // ============== NT API Structures ==============
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct UNICODE_STRING
+    {
+        public ushort Length;
+        public ushort MaximumLength;
+        public IntPtr Buffer;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct OBJECT_ATTRIBUTES
+    {
+        public int Length;
+        public IntPtr RootDirectory;
+        public IntPtr ObjectName;
+        public uint Attributes;
+        public IntPtr SecurityDescriptor;
+        public IntPtr SecurityQualityOfService;
+    }
+
     public static class DynamicInvoke
     {
         // Minimal P/Invoke - only what's needed for bootstrapping
@@ -90,6 +111,34 @@ namespace SharpFreshGate.Core
         [UnmanagedFunctionPointer(CallingConvention.StdCall)]
         public delegate uint DResumeThread(IntPtr hThread);
 
+        // NT API delegates for FreshNtdll (OPSEC: avoid static DllImport)
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        public delegate int DNtOpenSection(
+            out IntPtr SectionHandle,
+            uint DesiredAccess,
+            ref OBJECT_ATTRIBUTES ObjectAttributes);
+
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        public delegate int DNtMapViewOfSection(
+            IntPtr SectionHandle,
+            IntPtr ProcessHandle,
+            ref IntPtr BaseAddress,
+            IntPtr ZeroBits,
+            IntPtr CommitSize,
+            IntPtr SectionOffset,
+            ref uint ViewSize,
+            uint InheritDisposition,
+            uint AllocationType,
+            uint Win32Protect);
+
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        public delegate int DNtClose(IntPtr Handle);
+
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+        public delegate void DRtlInitUnicodeString(
+            ref UNICODE_STRING DestinationString,
+            [MarshalAs(UnmanagedType.LPWStr)] string SourceString);
+
         // ============== Cached Delegates ==============
 
         private static DVirtualAlloc _virtualAlloc;
@@ -106,6 +155,12 @@ namespace SharpFreshGate.Core
         private static DGetCurrentThreadId _getCurrentThreadId;
         private static DSuspendThread _suspendThread;
         private static DResumeThread _resumeThread;
+
+        // NT API cached delegates
+        private static DNtOpenSection _ntOpenSection;
+        private static DNtMapViewOfSection _ntMapViewOfSection;
+        private static DNtClose _ntClose;
+        private static DRtlInitUnicodeString _rtlInitUnicodeString;
 
         // ============== Dynamic Resolution ==============
 
@@ -269,6 +324,48 @@ namespace SharpFreshGate.Core
                 if (_resumeThread == null)
                     _resumeThread = GetDelegate<DResumeThread>("kernel32.dll", "ResumeThread");
                 return _resumeThread;
+            }
+        }
+
+        // ============== NT API Functions for FreshNtdll (OPSEC: dynamic loading) ==============
+
+        public static DNtOpenSection NtOpenSection
+        {
+            get
+            {
+                if (_ntOpenSection == null)
+                    _ntOpenSection = GetDelegate<DNtOpenSection>("ntdll.dll", "NtOpenSection");
+                return _ntOpenSection;
+            }
+        }
+
+        public static DNtMapViewOfSection NtMapViewOfSection
+        {
+            get
+            {
+                if (_ntMapViewOfSection == null)
+                    _ntMapViewOfSection = GetDelegate<DNtMapViewOfSection>("ntdll.dll", "NtMapViewOfSection");
+                return _ntMapViewOfSection;
+            }
+        }
+
+        public static DNtClose NtClose
+        {
+            get
+            {
+                if (_ntClose == null)
+                    _ntClose = GetDelegate<DNtClose>("ntdll.dll", "NtClose");
+                return _ntClose;
+            }
+        }
+
+        public static DRtlInitUnicodeString RtlInitUnicodeString
+        {
+            get
+            {
+                if (_rtlInitUnicodeString == null)
+                    _rtlInitUnicodeString = GetDelegate<DRtlInitUnicodeString>("ntdll.dll", "RtlInitUnicodeString");
+                return _rtlInitUnicodeString;
             }
         }
 
